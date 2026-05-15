@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, i64};
 
 use js_sys::{Array, Number};
 use wasm_bindgen::{JsValue, prelude::*};
@@ -124,12 +124,63 @@ impl DPLLSolver {
     pub fn new() -> Self {
         Self {}
     }
-    fn solve_problem_reccursive(_problem: &SATProblem) -> Option<HashMap<u64, bool>> {
+    fn problem_simpler(
+        problem: &SATProblem,
+        clauses_map: &mut HashMap<usize, Vec<i64>>,
+        key: u64,
+        value: bool,
+    ) -> (bool, HashMap<usize, Vec<i64>>, HashMap<i64, Vec<usize>>) {
+        let mut deleted_clauses = HashMap::new();
+        let mut variable_deleted = HashMap::new();
+        (false, deleted_clauses, variable_deleted)
+    }
+    fn solve_problem_reccursive(
+        problem: &SATProblem,
+        clauses_map: &mut HashMap<usize, Vec<i64>>,
+        variable_map: &mut HashMap<u64, bool>,
+    ) -> Option<HashMap<u64, bool>> {
+        let mut variable: Option<u64> = None;
+        for i in &problem.variables {
+            if !variable_map.contains_key(i) {
+                variable = Some(*i);
+                break;
+            }
+        }
+        if variable.is_none() {
+            return Some(variable_map.clone());
+        }
+        let variable = variable.unwrap();
+        for value in [true, false] {
+            variable_map.insert(variable, value);
+            let (is_good, deleted_clauses, variable_deleted) =
+                Self::problem_simpler(problem, clauses_map, variable, value);
+            if is_good {
+                let res = Self::solve_problem_reccursive(problem, clauses_map, variable_map);
+                if res.is_some() {
+                    return res;
+                }
+            }
+            for clause in deleted_clauses {
+                clauses_map.insert(clause.0, clause.1);
+            }
+            for (var, clauses_idx) in variable_deleted {
+                for idx in clauses_idx {
+                    clauses_map.get_mut(&idx).unwrap().push(var);
+                }
+            }
+            variable_map.remove(&variable);
+        }
         None
     }
     #[wasm_bindgen]
     pub fn solve(&self, problem: &SATProblem) -> Option<BoolMap> {
-        Self::solve_problem_reccursive(problem)
+        let mut variable_map = HashMap::new();
+        let mut clauses_map: HashMap<usize, Vec<i64>> = HashMap::new();
+        for (i, v) in problem.clauses.iter().enumerate() {
+            clauses_map.insert(i, v.clone());
+        }
+
+        Self::solve_problem_reccursive(problem, &mut clauses_map, &mut variable_map)
             .map(|f| serde_wasm_bindgen::to_value(&f).unwrap().unchecked_into())
     }
 }

@@ -1,0 +1,1 @@
+clauseをVecからHashMapにして削除の速度と追加を簡単に。
